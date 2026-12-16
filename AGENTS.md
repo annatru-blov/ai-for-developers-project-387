@@ -44,6 +44,8 @@ The toolchain is pinned in `mise.toml` (node, pnpm, hk, pitchfork). Run everythi
 - Push branches with the checkout credentials and open PRs with `GH_TOKEN="$AGENT_GITHUB_TOKEN" gh pr create`. Never push to `main`, never merge.
 - Permission mode `dontAsk` with `.github/claude/settings.json`: questions are denied, edits stay inside the repo.
 
+`.github/workflows/triage.yml` runs the `triage` skill on every new issue (`issues: opened`) from a trusted author, with the instruction in `.github/scripts/triage-run.sh`. It skips issues labelled `ready-for-agent`, `ready-for-human` or `wontfix`. It comments and sets `needs-info` or `needs-triage`, and never changes code.
+
 ## Origin
 
 The app was moved here from the first project, [annatru-blov/ai-for-developers-project-386](https://github.com/annatru-blov/ai-for-developers-project-386). Its tracker still holds the agreed decisions; new issues go to this repo only.
