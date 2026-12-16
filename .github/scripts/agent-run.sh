@@ -43,13 +43,14 @@ PROMPT
 )
 
 # Skills such as to-spec, to-tickets and implement-spec set disable-model-invocation: the model
-# cannot start them, only a slash command at the start of the prompt can. When the comment names
-# such a skill, the prompt starts with that command (longest name first, so implement-spec wins
-# over implement).
+# cannot start them, only a slash command at the start of the prompt can. When the comment asks
+# for such a skill ("скилл to-spec", "skill to-spec" or "/to-spec"), the prompt starts with that
+# command. A skill name merely mentioned in the text starts nothing. Longest name first, so
+# implement-spec wins over implement.
 skill=""
 for name in $(grep -l '^disable-model-invocation: true' .claude/skills/*/SKILL.md \
   | xargs -n1 dirname | xargs -n1 basename | awk '{ print length, $0 }' | sort -rn | cut -d' ' -f2); do
-  if printf '%s' "$COMMENT_BODY" | grep -Eq "(^|[^a-z-])/?${name}([^a-z-]|\$)"; then
+  if printf '%s' "$COMMENT_BODY" | grep -Eiq "((скилл|скил|skill)[[:space:]]+/?|(^|[[:space:]])/)${name}([^a-z-]|\$)"; then
     skill="$name"
     break
   fi
