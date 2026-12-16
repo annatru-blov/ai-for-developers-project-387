@@ -1,0 +1,59 @@
+name: triage
+
+# Preliminary triage of a new incoming issue: the agent reads it against the existing app,
+# asks for missing conditions and sets a triage label. It never changes code.
+on:
+  issues:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  triage:
+    # Only incoming requests from trusted authors, never bots. Tickets prepared by the skills carry
+    # ready-for-agent or ready-for-human (docs/agents/triage-labels.md) and are skipped. Skills publish
+    # them with GITHUB_TOKEN, whose events start no workflow at all; the label check is the second guard.
+    if: >-
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
+      && github.event.issue.user.type != 'Bot'
+      && !endsWith(github.event.issue.user.login, '[bot]')
+      && !contains(github.event.issue.labels.*.name, 'ready-for-agent')
+      && !contains(github.event.issue.labels.*.name, 'ready-for-human')
+      && !contains(github.event.issue.labels.*.name, 'wontfix')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Same group as claude.yml: triage and a /oc run on one issue never run at the same time.
+    concurrency:
+      group: claude-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    env:
+      NUMBER: ${{ github.event.issue.number }}
+    steps:
+      # Read-only checkout: triage pushes nothing.
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.348
+
+      - name: Run triage
+        id: agent
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Comments and labels; events from this token start no workflows.
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: .github/scripts/triage-run.sh
+
+      - name: Post the answer
+        if: always() && steps.agent.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: .github/scripts/agent-reply.sh
