@@ -1,6 +1,8 @@
 name: claude
 # The PR or issue number in the run title: the run budget finds this PR's runs by it.
-run-name: claude ${{ (github.event.issue.pull_request || github.event.pull_request) && 'PR' || 'issue' }} #${{ github.event.issue.number || github.event.pull_request.number }}
+# Quoted: unquoted, YAML reads " #" as the start of a comment and drops the number, and the
+# run budget below finds past runs by this title.
+run-name: "claude ${{ (github.event.issue.pull_request || github.event.pull_request) && 'PR' || 'issue' }} #${{ github.event.issue.number || github.event.pull_request.number }}"
 
 # The agent answers `/claude`, `/oc` or `/opencode` in a comment on an issue, a pull request
 # or a line of a pull request diff. Only new comments count, not edits.
@@ -61,6 +63,13 @@ jobs:
           head=$(gh pr view "$NUMBER" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
           echo "head_sha=$head" >> "$GITHUB_OUTPUT"
           title="claude PR #$NUMBER"
+          # The count finds runs by title. If this run's own title is different, the count would
+          # silently be 0 and the budget would never stop the agent: fail instead.
+          own=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .display_title)
+          if [ "$own" != "$title" ]; then
+            echo "::error::This run is titled '$own', expected '$title': check run-name in claude.yml."
+            exit 1
+          fi
           runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/claude.yml/runs?per_page=100" \
             --jq ".workflow_runs[] | select(.display_title == \"$title\") | .id")
           used=0
