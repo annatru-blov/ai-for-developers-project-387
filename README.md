@@ -249,7 +249,7 @@ scripts/smoke.sh http://localhost:8080   # смоук-тест: страницы
 
 **Параметры ручного запуска:**
 
-- `report: live` (по умолчанию и по расписанию) — Lighthouse 13.8.0 проверяет адрес из переменной репозитория `APP_URL` (Settings → Secrets and variables → Actions → Variables, сейчас `https://call-calendar-cgs1.onrender.com`). Поле `app_url` заменяет его на один прогон;
+- `report: live` (по умолчанию и по расписанию) — Lighthouse 13.8.0 проверяет адрес из переменной репозитория `APP_URL` (Settings → Secrets and variables → Actions → Variables, сейчас `https://call-calendar-cgs1.onrender.com`). Другого адреса воркфлоу не принимает: раннер не проверяет произвольные сайты;
 - `report: training` — вместо проверки приложения берётся учебный отчёт `.github/audit/training-lighthouse.json` с заранее заложенной находкой (LCP 5,4 с). Он помечен `"training": true`, а созданная по нему задача получает метку `training` и префикс `[Учебная]`: это демонстрация сценария, не подтверждённый дефект приложения.
 
 **Как идёт прогон:**
@@ -267,7 +267,7 @@ scripts/smoke.sh http://localhost:8080   # смоук-тест: страницы
 
 **Нет данных.** Если приложение не ответило или Lighthouse завершился ошибкой (`runtimeError`), статус — `no-data`: агент ничего не создаёт, пишет в журнал «нет данных» с причиной и не считает это исправлением известной проблемы.
 
-**Права и ограничения:** `contents: read` (checkout без сохранения учётных данных) и `issues: write`; `GH_TOKEN` берётся из `GITHUB_TOKEN`, поэтому созданные issue не запускают `triage.yml`. `AGENT_GITHUB_TOKEN` не используется — аудит не меняет код и не создаёт PR. `Edit` и `Write` запрещены, каталог отчёта подключён только для чтения через `--add-dir`. `timeout-minutes: 25`, вызов модели — не дольше 15 минут; `concurrency: audit` без отмены: второй прогон ждёт первого, поэтому два аудита не создадут одну задачу дважды. Новая задача — входящее обращение: брать ли её в работу, решает человек, дальше идёт обычная цепочка `to-spec` → `to-tickets` → `implement-spec`.
+**Права и ограничения:** `contents: read` (checkout без сохранения учётных данных) и `issues: write`; `GH_TOKEN` берётся из `GITHUB_TOKEN`, поэтому созданные issue не запускают `triage.yml`. `AGENT_GITHUB_TOKEN` не используется — аудит не меняет код и не создаёт PR. Задание выполняется только из `main` (`if: github.ref == 'refs/heads/main'`), а агент запускается с `.github/claude/audit-settings.json` и флагами `--setting-sources user --strict-mcp-config --disable-slash-commands`: из оболочки разрешены только `gh issue list|view|create|comment` и `gh pr list|view`, `Edit`, `Write`, `gh api`, правка и закрытие issue запрещены, каталог отчёта подключён только для чтения через `--add-dir`. Заголовки и описания из отчёта приходят со страницы, поэтому в запросе они названы данными, а не инструкциями. `timeout-minutes: 25`, вызов модели — не дольше 15 минут; `concurrency: audit` без отмены: второй прогон ждёт первого, поэтому два аудита не создадут одну задачу дважды. Новая задача — входящее обращение: брать ли её в работу, решает человек, дальше идёт обычная цепочка `to-spec` → `to-tickets` → `implement-spec`.
 
 **Отчёты не попадают в коммиты:** на раннере они лежат в `$RUNNER_TEMP`, а для локальных запусков `.gitignore` исключает `*.report.json`, `*.report.html`, `.lighthouseci/` и `audit-reports/`. В репозитории лежит только учебный отчёт-фикстура.
 

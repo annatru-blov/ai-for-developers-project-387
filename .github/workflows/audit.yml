@@ -16,15 +16,14 @@ on:
         type: choice
         options: [live, training]
         default: live
-      app_url:
-        description: "Override the APP_URL repository variable (live only)"
-        type: string
-        required: false
 
 permissions: {}
 
 jobs:
   audit:
+    # Only from main: a manual run from another branch would bring its own scripts and settings
+    # next to the model key. The schedule always runs on the default branch.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     # One audit at a time: a second run waits, so two runs never file the same finding twice.
@@ -38,7 +37,8 @@ jobs:
       issues: write
     env:
       MODE: ${{ inputs.report || 'live' }}
-      APP_URL: ${{ inputs.app_url || vars.APP_URL }}
+      # Only the repository variable: no free-form address, so the runner checks nothing else.
+      APP_URL: ${{ vars.APP_URL }}
       # Outside the working tree: reports never end up in a commit.
       AUDIT_DIR: ${{ runner.temp }}/audit
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
