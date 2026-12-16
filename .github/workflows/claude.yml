@@ -1,4 +1,6 @@
 name: claude
+# The PR or issue number in the run title: the run budget finds this PR's runs by it.
+run-name: claude ${{ (github.event.issue.pull_request || github.event.pull_request) && 'PR' || 'issue' }} #${{ github.event.issue.number || github.event.pull_request.number }}
 
 # The agent answers `/claude`, `/oc` or `/opencode` in a comment on an issue, a pull request
 # or a line of a pull request diff. Only new comments count, not edits.
@@ -20,7 +22,8 @@ jobs:
       && github.event.comment.user.type != 'Bot'
       && !endsWith(github.event.comment.user.login, '[bot]')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # implement-spec runs a whole ticket graph; the model call itself stops at AGENT_TIMEOUT.
+    timeout-minutes: 60
     concurrency:
       group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
       cancel-in-progress: false
@@ -28,13 +31,60 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
+      # Reads this workflow's run history for the run budget.
+      actions: read
+    outputs:
+      reason: ${{ steps.reason.outputs.reason }}
+      head_sha: ${{ steps.budget.outputs.head_sha }}
+      used: ${{ steps.budget.outputs.used }}
     env:
       NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
       IS_PR: ${{ github.event.issue.pull_request != null || github.event.pull_request != null }}
+      # Admitted agent runs per pull request: answers to PR and diff comments, re-runs,
+      # cancellations and timeouts included. A new PR gets a new budget.
+      AGENT_RUN_LIMIT: 3
+      AGENT_TIMEOUT: 50m
     steps:
+      # First step of this job, before the model and before the agent token is checked out, so
+      # "Re-run" checks it again. The count comes from the Actions run history read with
+      # GITHUB_TOKEN (actions: read); AGENT_GITHUB_TOKEN has no Actions access and cannot change it.
+      # Each `agent` job that has started counts, in every attempt, except this one.
+      - name: Check the run budget
+        id: budget
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "$IS_PR" != "true" ]; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          head=$(gh pr view "$NUMBER" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
+          echo "head_sha=$head" >> "$GITHUB_OUTPUT"
+          title="claude PR #$NUMBER"
+          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/claude.yml/runs?per_page=100" \
+            --jq ".workflow_runs[] | select(.display_title == \"$title\") | .id")
+          used=0
+          for id in $runs; do
+            n=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=all&per_page=100" \
+              --jq "[.jobs[] | select(.name == \"agent\" and .conclusion != \"skipped\"
+                    and (.status | IN(\"queued\", \"waiting\", \"pending\", \"requested\") | not)
+                    and ((.run_id | tostring) != \"$GITHUB_RUN_ID\" or .run_attempt != $GITHUB_RUN_ATTEMPT))] | length" \
+              | awk '{ s += $1 } END { print s + 0 }')
+            used=$((used + n))
+          done
+          echo "used=$((used + 1))" >> "$GITHUB_OUTPUT"
+          echo "Agent runs on PR #$NUMBER before this one: $used of $AGENT_RUN_LIMIT"
+          if [ "$used" -ge "$AGENT_RUN_LIMIT" ]; then
+            echo "used=$used" >> "$GITHUB_OUTPUT"
+            echo "allowed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Run budget exhausted: $used of $AGENT_RUN_LIMIT. The model is not called."
+          else
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       # Code of a pull request from a fork never runs next to the secrets.
       - name: Refuse pull requests from forks
-        if: env.IS_PR == 'true'
+        if: env.IS_PR == 'true' && steps.budget.outputs.allowed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -44,34 +94,40 @@ jobs:
             exit 1
           fi
 
-      # Pushes from the agent go out with the fine-grained token, so CI runs on its PRs.
+      # Pushes from the agent go out with the fine-grained token, so CI and review run on its PRs.
       - uses: actions/checkout@v7
+        if: steps.budget.outputs.allowed == 'true'
         with:
           token: ${{ secrets.AGENT_GITHUB_TOKEN }}
           fetch-depth: 0
 
       - uses: actions/setup-node@v7
+        if: steps.budget.outputs.allowed == 'true'
         with:
           node-version: 24
 
       # Pinned: a new Claude Code release must not change the behaviour of every run at once.
       # The skills of the first project come with the repo (.claude/skills -> .agents/skills).
       - name: Install Claude Code
+        if: steps.budget.outputs.allowed == 'true'
         run: npm install --global @anthropic-ai/claude-code@2.1.348
 
       # Project toolchain (mise.toml) so the agent can run `mise run check`.
       - uses: jdx/mise-action@v5
+        if: steps.budget.outputs.allowed == 'true'
         with:
           install: true
           cache: true
 
       - name: Configure git
+        if: steps.budget.outputs.allowed == 'true'
         run: |
           git config user.name "claude-agent"
           git config user.email "claude-agent@users.noreply.github.com"
 
       - name: Run Claude Code
         id: agent
+        if: steps.budget.outputs.allowed == 'true'
         env:
           # One of the two is set: a subscription token from `claude setup-token`, or an API key.
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -84,11 +140,79 @@ jobs:
           COMMENT_AUTHOR: ${{ github.event.comment.user.login }}
           COMMENT_PATH: ${{ github.event.comment.path }}
           COMMENT_LINE: ${{ github.event.comment.line }}
+          COMMENT_DIFF: ${{ github.event.comment.diff_hunk }}
         run: .github/scripts/agent-run.sh
 
       - name: Post the answer
-        if: always() && steps.agent.outcome != 'skipped'
+        if: steps.agent.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: .github/scripts/agent-reply.sh
+
+      # Why the run ended, for the report job: ok, limit_exhausted, timeout, infra or agent_failed.
+      - name: Classify the outcome
+        id: reason
+        if: always()
+        env:
+          ALLOWED: ${{ steps.budget.outputs.allowed }}
+          AGENT: ${{ steps.agent.outcome }}
+        run: |
+          code=$(cat "$RUNNER_TEMP/agent-exit" 2>/dev/null || echo "")
+          if [ "$ALLOWED" = "false" ]; then reason=limit_exhausted
+          elif [ "$AGENT" = "success" ]; then reason=ok
+          elif [ "$code" = "124" ]; then reason=timeout
+          elif [ "$code" = "78" ] || [ "$AGENT" = "skipped" ] || [ -z "$AGENT" ]; then reason=infra
+          else reason=agent_failed
+          fi
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+          echo "Outcome: $reason"
+
+  # No model here. It reports every run that did not end with an answer, including a job that
+  # hit its timeout or was cancelled, and runs only after the agent job has stopped.
+  report:
+    needs: agent
+    if: always() && needs.agent.result != 'skipped' && needs.agent.outputs.reason != 'ok'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: write
+    env:
+      NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+      RESULT: ${{ needs.agent.result }}
+      REASON: ${{ needs.agent.outputs.reason }}
+      USED: ${{ needs.agent.outputs.used }}
+      HEAD_SHA: ${{ needs.agent.outputs.head_sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Report the stop
+        run: |
+          reason="$REASON"
+          if [ -z "$reason" ]; then
+            case "$RESULT" in
+              cancelled) reason=cancelled ;;
+              # The job hit timeout-minutes before it could classify itself.
+              *) reason=timeout ;;
+            esac
+          fi
+          sha="$HEAD_SHA"
+          if [ -z "$sha" ]; then
+            sha=$(gh pr view "$NUMBER" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid 2>/dev/null || echo "$GITHUB_SHA")
+          fi
+          case "$reason" in
+            limit_exhausted) why="исчерпан предел запусков агента на этот PR (${USED:-?} из 3), модель не вызывалась" ;;
+            timeout) why="вызов агента не уложился во время" ;;
+            infra) why="сбой подготовки: установка инструментов или нет ключа модели" ;;
+            cancelled) why="прогон отменён" ;;
+            *) why="агент завершился с ошибкой" ;;
+          esac
+          {
+            echo "**Агент остановлен: \`$reason\`** — $why."
+            echo
+            echo "- Последний SHA: \`$sha\`"
+            echo "- Логи: $RUN_URL"
+            echo "- Статус: **нужен человек**"
+          } > report.md
+          gh issue comment "$NUMBER" --repo "$GITHUB_REPOSITORY" --body-file report.md

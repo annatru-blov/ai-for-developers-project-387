@@ -5,7 +5,8 @@ set -euo pipefail
 
 if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && [ -z "${ANTHROPIC_API_KEY:-}" ]; then
   echo "::error::Add the CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret."
-  exit 1
+  echo 78 > "$RUNNER_TEMP/agent-exit"
+  exit 78
 fi
 # With both set, the API key would win; keep only the subscription token.
 if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
@@ -19,7 +20,8 @@ fi
 
 where=""
 if [ -n "${COMMENT_PATH:-}" ]; then
-  where="The comment is on line ${COMMENT_LINE:-?} of ${COMMENT_PATH} in the pull request diff."
+  where="The comment is on line ${COMMENT_LINE:-?} of ${COMMENT_PATH} in the pull request diff, under this hunk:
+${COMMENT_DIFF:-}"
 fi
 
 prompt=$(cat <<PROMPT
@@ -33,8 +35,14 @@ The project skills are loaded; when the comment names a skill, run it.
 Rules:
 - Your final message is posted as the reply comment, so write it for the people in the discussion, in the language of the comment.
 - Publish issues and comments with gh (GH_TOKEN is already set).
-- To change code, work on a new branch (or the pull request branch), run mise run check, commit with Conventional Commits,
-  git push, and open a pull request with: GH_TOKEN="\$AGENT_GITHUB_TOKEN" gh pr create.
+- On a pull request, fix it in the same branch: gh pr checkout ${NUMBER}, change, run mise run check, commit, git push.
+  Never open a second pull request for review feedback.
+- Otherwise work on a new branch, run mise run check, commit, git push, and open a pull request with
+  GH_TOKEN="\$AGENT_GITHUB_TOKEN" gh pr create, filling every section of .github/pull_request_template.md:
+  the request, spec, tickets and the link to the human approval comment, Closes #N for every ticket it completes,
+  checks with commands, run links and the checked SHA, the risk judged by the consequences of a mistake, and the rollback.
+- Commit messages follow Conventional Commits and reference the ticket, e.g. "feat: archive an event type (#8)" (AGENTS.md).
+- If the behaviour or the scope would change substantially compared with the approved spec, stop and ask in a comment.
 - Never push to main and never merge.
 
 The comment:
@@ -60,8 +68,15 @@ if [ -n "$skill" ]; then
   prompt="/${skill} ${prompt}"
 fi
 
-claude -p "$prompt" \
+# The model call stops at AGENT_TIMEOUT; exit code 124 is reported as `timeout`.
+set +e
+timeout "${AGENT_TIMEOUT:-50m}" claude -p "$prompt" \
   --model claude-sonnet-5-5 \
   --permission-mode dontAsk \
   --settings .github/claude/settings.json \
-  --output-format json | tee "$RUNNER_TEMP/agent.json"
+  --output-format json > "$RUNNER_TEMP/agent.json"
+code=$?
+set -e
+echo "$code" > "$RUNNER_TEMP/agent-exit"
+cat "$RUNNER_TEMP/agent.json"
+exit "$code"

@@ -46,6 +46,12 @@ The toolchain is pinned in `mise.toml` (node, pnpm, hk, pitchfork). Run everythi
 
 `.github/workflows/triage.yml` runs the `triage` skill on every new issue (`issues: opened`) from a trusted author, with the instruction in `.github/scripts/triage-run.sh`. It skips issues labelled `ready-for-agent`, `ready-for-human` or `wontfix`. It comments and sets `needs-info` or `needs-triage`, and never changes code.
 
+`.github/workflows/review.yml` reviews every PR from this repo's branches by a trusted author, in a separate run with a read-only token and `.github/claude/review-settings.json`. The reviewer's script, permissions and criteria (`REVIEW.md`) come from the base branch; the PR head is checked out into `pr/` and read as data, with `--setting-sources user --strict-mcp-config --disable-slash-commands`, so the PR's `.claude/` hooks and settings never run next to the model key. Keep this rule for any new job that runs the model with a secret on PR code (see REVIEW.md, «Автоматизация и секреты»). A separate job posts the comment. The review never changes code; a human passes confirmed findings to the agent with `/oc` in the PR.
+
+On a PR, `claude.yml` admits at most 3 agent runs (`AGENT_RUN_LIMIT`), counted from the Actions run history before the model is called. The `report` job posts `limit_exhausted`, `timeout`, `infra`, `agent_failed` or `cancelled` with the head SHA and the run link.
+
+When you open a PR, fill every section of `.github/pull_request_template.md`: links to the request, spec, tickets and approval, `Closes #N`, checks with commands, run links and SHA, risk and rollback. Review feedback is fixed in the same PR branch.
+
 ## Origin
 
 The app was moved here from the first project, [annatru-blov/ai-for-developers-project-386](https://github.com/annatru-blov/ai-for-developers-project-386). Its tracker still holds the agreed decisions; new issues go to this repo only.
