@@ -63,6 +63,9 @@ jobs:
           head=$(gh pr view "$NUMBER" --repo "$GITHUB_REPOSITORY" --json headRefOid --jq .headRefOid)
           echo "head_sha=$head" >> "$GITHUB_OUTPUT"
           title="claude PR #$NUMBER"
+          # A comment on a diff line (pull_request_review_comment) runs claude.yml from the PR branch,
+          # not from main, so a branch made before a change here runs the old file with its old title.
+          # Such runs carry the PR in pull_requests[], so they are counted by that as well.
           # The count finds runs by title. If this run's own title is different, the count would
           # silently be 0 and the budget would never stop the agent: fail instead.
           own=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .display_title)
@@ -71,7 +74,8 @@ jobs:
             exit 1
           fi
           runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/claude.yml/runs?per_page=100" \
-            --jq ".workflow_runs[] | select(.display_title == \"$title\") | .id")
+            --jq ".workflow_runs[] | select(.display_title == \"$title\"
+                  or any(.pull_requests[]; .number == $NUMBER)) | .id")
           used=0
           for id in $runs; do
             n=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?filter=all&per_page=100" \
