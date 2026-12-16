@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+.git
+.github
+.claude
+.agents
+.idea
+*.log
+*.local
+.env
+.env.*
+.mcp.json
+e2e/test-results
+e2e/playwright-report
+Dockerfile
+.dockerignore

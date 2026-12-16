@@ -1,0 +1,9 @@
+packages:
+  - backend
+  - frontend
+  - spec
+  - e2e
+allowBuilds:
+  esbuild: true
+minimumReleaseAgeExclude:
+  - msw@3.0.11

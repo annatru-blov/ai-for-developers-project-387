@@ -1,0 +1,41 @@
+amends "package://github.com/jdx/hk/releases/download/v2.16.0/hk@2.16.0#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.16.0/hk@2.16.0#/Builtins.pkl"
+
+local biome = new Step {
+  glob = List("*.ts", "*.tsx", "*.js", "*.cjs", "*.json", "*.css", "*.md")
+  check = "node_modules/.bin/biome check --no-errors-on-unmatched {{files}}"
+  fix = "node_modules/.bin/biome check --write --no-errors-on-unmatched {{files}}"
+}
+
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stash = "git"
+    steps {
+      ["biome"] = biome
+    }
+  }
+  ["commit-msg"] {
+    steps {
+      ["conventional-commit"] = Builtins.check_conventional_commit
+    }
+  }
+  ["pre-push"] {
+    steps {
+      ["check"] {
+        check = "mise run check"
+      }
+    }
+  }
+  ["check"] {
+    steps {
+      ["biome"] = biome
+    }
+  }
+  ["fix"] {
+    fix = true
+    steps {
+      ["biome"] = biome
+    }
+  }
+}

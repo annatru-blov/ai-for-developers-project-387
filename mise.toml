@@ -1,0 +1,86 @@
+[tools]
+node = "26.15.0"
+pnpm = "12.29.0"
+hk = "2.16.0"
+pitchfork = "2.38.0"
+
+[settings]
+experimental = true
+
+[hooks]
+postinstall = [{ task = "install" }]
+
+[tasks.install]
+description = "Install dependencies, git hooks and the browser for the browser scenario"
+run = ["pnpm install --frozen-lockfile", "hk install --mise", { task = "e2e:install" }]
+
+[tasks."dev:backend"]
+description = "Run backend dev server (http://localhost:3000)"
+run = "pnpm --filter backend dev"
+
+[tasks."dev:frontend"]
+description = "Run frontend dev server (http://localhost:5173)"
+run = "pnpm --filter frontend dev"
+
+[tasks.lint]
+description = "Lint and format check (Biome)"
+run = "pnpm lint"
+
+[tasks.format]
+description = "Apply Biome fixes and formatting"
+run = "pnpm format"
+
+[tasks.typecheck]
+description = "Type check all packages"
+run = "pnpm typecheck"
+
+[tasks.test]
+description = "Run tests (Vitest)"
+run = "pnpm test"
+
+[tasks.build]
+description = "Build all packages"
+run = "pnpm build"
+
+[tasks."e2e:install"]
+description = "Download headless Chromium for the browser scenario (CI adds --with-deps)"
+dir = "e2e"
+run = "node_modules/.bin/playwright install --only-shell chromium"
+
+[tasks.e2e]
+description = "Browser scenario (Playwright) against the real backend and the built frontend"
+depends = ["build"]
+dir = "e2e"
+run = "node_modules/.bin/playwright test"
+
+[tasks.generate]
+description = "Generate OpenAPI, frontend SDK and backend types from the TypeSpec contract"
+run = "pnpm --filter spec generate"
+
+[tasks."check:generated"]
+description = "Fail if generated code is stale or edited by hand"
+depends = ["generate"]
+run = """
+paths="spec/openapi.yaml frontend/src/api backend/src/api"
+git diff --exit-code -- $paths
+untracked=$(git ls-files --others --exclude-standard -- $paths)
+if [ -n "$untracked" ]; then
+  echo "Untracked generated files, commit them:"
+  echo "$untracked"
+  exit 1
+fi
+"""
+
+[tasks.check]
+description = "All checks: generated code, lint, typecheck, tests, build, browser scenario"
+# Generation rewrites files that the other checks read, so it runs first. `e2e` runs `build` first.
+depends = ["check:generated"]
+run = [{ tasks = ["lint", "typecheck", "test", "e2e"] }]
+
+[daemons.backend]
+run = "exec pnpm --filter backend dev"
+ready_port = 3000
+
+[daemons.frontend]
+run = "exec pnpm --filter frontend dev"
+ready_port = 5173
