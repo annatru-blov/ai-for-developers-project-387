@@ -10,3 +10,7 @@
 ## Consequences
 
 `buildApp()` принимает часы и хранилище. Тестовый сервер читает фиксированное «сейчас» из `APP_NOW`, а браузеру то же время задаёт `page.clock`. Сценарий запускается на свежем сервере с одним воркером, поэтому эндпоинт сброса состояния не нужен.
+
+## Amendment: the archive step (issue #5, spec #7)
+
+The owner approved one deliberate exception ([comment in #5](https://github.com/annatru-blov/ai-for-developers-project-387/issues/5#issuecomment-7769906245)). The scenario is still one, but it now continues past the booking: the owner takes the event type off sale («Снять с записи»), the archived type is gone from the guest catalog while its booking stays in the Админка with the real title, and a guest still books another event type as usual. Nothing else about the rule changes: the archive rules (the error code, idempotence, return from the archive, the message for the guest) stay in API and component tests, and any further browser steps need a new decision.
