@@ -143,6 +143,45 @@ scripts/smoke.sh http://localhost:8080   # смоук-тест: страницы
 
 Маршруты интерфейса (`/book`, `/book/:id`, `/admin`) отдают `index.html`, неизвестный путь `/api/*` — JSON с кодом 404. CI собирает образ и прогоняет `scripts/smoke.sh` против запущенного контейнера (job `docker` в `.github/workflows/check.yml`).
 
+## Воркфлоу и агент в GitHub
+
+| Воркфлоу             | Событие                                                             | Назначение                                                                                                                | Где смотреть результат                                                                              |
+| -------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `check.yml`          | `push` в любую ветку, `pull_request`                                | `mise run check` (генерация, Biome, типы, тесты, сборка, браузерный сценарий) и сборка Docker-образа со смоук-тестом      | вкладка Actions, статус коммита и PR                                                                |
+| `release-please.yml` | `push` в `main`                                                     | PR с релизом и `CHANGELOG.md` по Conventional Commits                                                                     | вкладка Actions, PR `release-please--…`                                                             |
+| `claude.yml`         | `issue_comment` и `pull_request_review_comment`, `types: [created]` | агент Claude Code отвечает на команду в комментарии: разбирает issue, запускает скиллы, правит код в ветке и открывает PR | ответ комментарием в том же issue или PR (со ссылкой на прогон), прогон `claude` во вкладке Actions |
+| `hexlet-check.yml`   | `push`                                                              | автоматические тесты Хекслета (не трогать)                                                                                | вкладка Actions                                                                                     |
+
+### Агент Claude Code (`claude.yml`)
+
+**Почему не OpenCode.** Курс предлагает OpenCode CLI, но разрешает другого агента с теми же сценариями. Локально проект ведётся в Claude Code, поэтому в GitHub работает он же: те же скиллы, тот же `AGENTS.md` и то же поведение. Отличия от варианта курса:
+
+|                       | OpenCode (курс)                                                      | Claude Code (здесь)                                                                                                                                   |
+| --------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CLI                   | `@opencode/cli@2.5.1`, `opencode run --standalone --auto --archived` | `@anthropic-ai/claude-code@2.1.348`, `claude -p --permission-mode dontAsk --output-format json`                                                       |
+| Модель                | `opencode/deepseek-v4.1-flash`                                       | `claude-sonnet-5-5`                                                                                                                                   |
+| Ключ модели           | секрет `OPENCODE_API_KEY`                                            | секрет `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`, подписка) или `ANTHROPIC_API_KEY`                                                             |
+| Скиллы                | ставятся в `~/.agents/skills`                                        | лежат в репозитории (`.claude/skills` → `.agents/skills`, версии в `skills-lock.json`), Claude Code загружает их сам                                  |
+| Запрет вопросов       | `OPENCODE_CONFIG_CONTENT` с `question: deny`                         | `AskUserQuestion` в `deny`                                                                                                                            |
+| Файлы вне репозитория | `external_directory: deny` в `opencode.json`                         | режим `dontAsk`: всё, что не разрешено явно, запрещено; правка и запись разрешены только в `./**`, чтение за пределами рабочего каталога не разрешено |
+
+Правила лежат в `.github/claude/settings.json` и подключаются флагом `--settings` только на раннере. Как и в OpenCode, они ограничивают файловые инструменты, а не оболочку (`Bash` разрешён), поэтому изоляцией от файловой системы раннера не служат.
+
+**Команды вызова:** `/claude`, `/oc` и `/opencode` в тексте нового комментария к issue, pull request или строке diff. Например: `/oc explain this issue`, `/oc запусти скилл to-spec по обсуждению этого issue`, `/oc запусти скилл implement-spec`. Название скилла передаётся текстом команды. У скиллов `to-spec`, `to-tickets`, `implement-spec` и других с `disable-model-invocation: true` модель не может запустить скилл сама, поэтому `.github/scripts/agent-run.sh` находит название такого скилла в комментарии и ставит слеш-команду `/<скилл>` в начало запроса.
+
+**Кто может вызвать:** только автор с `author_association` `OWNER`, `MEMBER` или `COLLABORATOR`. Комментарии ботов игнорируются, отредактированные комментарии агента не перезапускают. На PR из fork задание останавливается до checkout, поэтому код из fork рядом с секретами не выполняется; `pull_request_target` не используется.
+
+**Что происходит на раннере:** ставятся Node 24 (`actions/setup-node`), Claude Code закреплённой версии и инструменты проекта через mise. Агент читает `AGENTS.md` и `docs/agents/` (трекер — GitHub Issues этого репозитория), затем issue или PR с обсуждением. Его итоговое сообщение (`.result` из JSON) публикуется ответом в том же обсуждении.
+
+**Права и токены:**
+
+- задание получает `contents: read`, `issues: write`, `pull-requests: write`;
+- комментарии, issue и команды `gh` скиллов (`to-spec`, `to-tickets`) идут через `GITHUB_TOKEN` (`GH_TOKEN`), поэтому ответ агента не вызывает его снова;
+- ветки и PR идут fine-grained токеном `AGENT_GITHUB_TOKEN` (только Contents и Pull requests: Read and write, только этот репозиторий). Им делается checkout и `git push`, а PR создаётся командой `GH_TOKEN="$AGENT_GITHUB_TOKEN" gh pr create`, поэтому на PR агента запускается CI. Коммиты подписаны `claude-agent`;
+- ключ модели лежит в секрете `CLAUDE_CODE_OAUTH_TOKEN` или `ANTHROPIC_API_KEY`.
+
+**Ограничения:** `timeout-minutes: 30`, `concurrency` по номеру issue или PR (одновременно идёт один прогон, следующий ждёт). Остановить прогон — Cancel workflow, отключить будущие — Disable workflow во вкладке Actions. При необходимости отзовите токен в claude.ai или ключ в console.anthropic.com.
+
 ## Деплой и MCP
 
 Приложение развёрнуто на [Render](https://render.com) как веб-сервис из `Dockerfile` этого репозитория (бесплатный тариф). Render передаёт порт в переменной `PORT`.
