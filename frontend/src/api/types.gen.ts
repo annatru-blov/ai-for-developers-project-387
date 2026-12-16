@@ -47,7 +47,7 @@ export type CreateEventType = {
 };
 
 /**
- * Тип встречи, который владелец предлагает гостям. Неизменяем.
+ * Тип встречи, который владелец предлагает гостям. Неизменяем, кроме состояния архива.
  */
 export type EventType = {
     id: string;
@@ -58,6 +58,18 @@ export type EventType = {
     description: string;
     durationMinutes: number;
     createdAt: string;
+    /**
+     * Архивный тип встречи не показывается гостям и не принимает новых бронирований.
+     */
+    archived: boolean;
+};
+
+/**
+ * Тип встречи в архиве: новые бронирования и слоты для него недоступны.
+ */
+export type EventTypeArchivedError = {
+    code: 'event_type_archived';
+    message: string;
 };
 
 export type EventTypeNotFoundError = {
@@ -158,9 +170,9 @@ export type CreateBookingErrors = {
      */
     404: EventTypeNotFoundError;
     /**
-     * Слот уже занят пересекающимся бронированием или уже начался.
+     * Тип встречи в архиве: новые бронирования и слоты для него недоступны.
      */
-    409: SlotConflictError;
+    409: EventTypeArchivedError | SlotConflictError;
 };
 
 export type CreateBookingError = CreateBookingErrors[keyof CreateBookingErrors];
@@ -177,7 +189,9 @@ export type CreateBookingResponse = CreateBookingResponses[keyof CreateBookingRe
 export type ListEventTypesData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        includeArchived?: boolean;
+    };
     url: '/event-types';
 };
 
@@ -242,6 +256,33 @@ export type GetEventTypeResponses = {
 
 export type GetEventTypeResponse = GetEventTypeResponses[keyof GetEventTypeResponses];
 
+export type ArchiveEventTypeData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/event-types/{id}/archive';
+};
+
+export type ArchiveEventTypeErrors = {
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: EventTypeNotFoundError;
+};
+
+export type ArchiveEventTypeError = ArchiveEventTypeErrors[keyof ArchiveEventTypeErrors];
+
+export type ArchiveEventTypeResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: EventType;
+};
+
+export type ArchiveEventTypeResponse = ArchiveEventTypeResponses[keyof ArchiveEventTypeResponses];
+
 export type GetSlotCalendarData = {
     body?: never;
     path: {
@@ -256,6 +297,10 @@ export type GetSlotCalendarErrors = {
      * The server cannot find the requested resource.
      */
     404: EventTypeNotFoundError;
+    /**
+     * Тип встречи в архиве: новые бронирования и слоты для него недоступны.
+     */
+    409: EventTypeArchivedError;
 };
 
 export type GetSlotCalendarError = GetSlotCalendarErrors[keyof GetSlotCalendarErrors];
@@ -268,3 +313,30 @@ export type GetSlotCalendarResponses = {
 };
 
 export type GetSlotCalendarResponse = GetSlotCalendarResponses[keyof GetSlotCalendarResponses];
+
+export type UnarchiveEventTypeData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/event-types/{id}/unarchive';
+};
+
+export type UnarchiveEventTypeErrors = {
+    /**
+     * The server cannot find the requested resource.
+     */
+    404: EventTypeNotFoundError;
+};
+
+export type UnarchiveEventTypeError = UnarchiveEventTypeErrors[keyof UnarchiveEventTypeErrors];
+
+export type UnarchiveEventTypeResponses = {
+    /**
+     * The request has succeeded.
+     */
+    200: EventType;
+};
+
+export type UnarchiveEventTypeResponse = UnarchiveEventTypeResponses[keyof UnarchiveEventTypeResponses];

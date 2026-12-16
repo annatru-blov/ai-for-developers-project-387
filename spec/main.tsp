@@ -11,7 +11,7 @@ namespace CallCalendar;
 
 // ---------- Модели ----------
 
-/** Тип встречи, который владелец предлагает гостям. Неизменяем. */
+/** Тип встречи, который владелец предлагает гостям. Неизменяем, кроме состояния архива. */
 model EventType {
   @format("uuid") id: string;
   @minLength(1) @maxLength(100) title: string;
@@ -21,6 +21,9 @@ model EventType {
 
   @minValue(1) @maxValue(540) durationMinutes: int32;
   createdAt: utcDateTime;
+
+  /** Архивный тип встречи не показывается гостям и не принимает новых бронирований. */
+  archived: boolean;
 }
 
 /** Тело создания типа встречи. Лишние поля отбрасываются. */
@@ -116,6 +119,14 @@ model EventTypeNotFoundError {
   message: string;
 }
 
+/** Тип встречи в архиве: новые бронирования и слоты для него недоступны. */
+@error
+model EventTypeArchivedError {
+  @statusCode _: 409;
+  code: "event_type_archived";
+  message: string;
+}
+
 /** Слот уже занят пересекающимся бронированием или уже начался. */
 @error
 model SlotConflictError {
@@ -126,10 +137,13 @@ model SlotConflictError {
 
 // ---------- Операции ----------
 
-/** Типы встреч по возрастанию createdAt. */
+/**
+ * Типы встреч по возрастанию createdAt. По умолчанию без архивных (для гостей);
+ * `includeArchived=true` возвращает и архивные (для Админки).
+ */
 @route("/event-types")
 @get
-op listEventTypes(): EventType[];
+op listEventTypes(@query includeArchived?: boolean): EventType[];
 
 @route("/event-types")
 @post
@@ -142,10 +156,23 @@ op createEventType(@body body: CreateEventType): {
 @get
 op getEventType(@path id: string): EventType | EventTypeNotFoundError;
 
-/** Слоты на 14 дней окна записи. */
+/** Снять тип с записи. Идемпотентно: повторный вызов возвращает тот же архивный тип. */
+@route("/event-types/{id}/archive")
+@post
+op archiveEventType(@path id: string): EventType | EventTypeNotFoundError;
+
+/** Вернуть тип из архива. Идемпотентно: действующий тип возвращается без изменений. */
+@route("/event-types/{id}/unarchive")
+@post
+op unarchiveEventType(@path id: string): EventType | EventTypeNotFoundError;
+
+/** Слоты на 14 дней окна записи. Для архивного типа слотов нет. */
 @route("/event-types/{id}/slots")
 @get
-op getSlotCalendar(@path id: string): SlotCalendar | EventTypeNotFoundError;
+op getSlotCalendar(@path id: string):
+  | SlotCalendar
+  | EventTypeNotFoundError
+  | EventTypeArchivedError;
 
 @route("/bookings")
 @post
@@ -157,6 +184,7 @@ op createBooking(@body body: CreateBooking):
   | ValidationError
   | SlotNotOfferedError
   | EventTypeNotFoundError
+  | EventTypeArchivedError
   | SlotConflictError;
 
 /** Предстоящие бронирования (endsAt > сейчас) всех типов по возрастанию startsAt. */

@@ -26,6 +26,7 @@ describe("POST /event-types", () => {
       description: "Короткий звонок",
       durationMinutes: 30,
       createdAt: "2026-12-14T05:00:00.000Z",
+      archived: false,
     });
     const list = await app.inject({ method: "GET", url: "/event-types" });
     expect(list.json()).toEqual([created]);
@@ -47,6 +48,7 @@ describe("POST /event-types", () => {
       description: "",
       durationMinutes: 90,
       createdAt: "2026-12-14T05:00:00.000Z",
+      archived: false,
     });
   });
 

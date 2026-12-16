@@ -15,6 +15,7 @@ function eventType(durationMinutes: number) {
     description: "",
     durationMinutes,
     createdAt: "2026-12-01T09:00:00.000Z",
+    archived: false,
   };
 }
 
@@ -28,6 +29,7 @@ function booking(eventTypeId: string, startsAt: string, endsAt: string) {
     guestEmail: "maria@example.com",
     note: "",
     createdAt: "2026-12-01T10:00:00.000Z",
+    archived: false,
   };
 }
 
