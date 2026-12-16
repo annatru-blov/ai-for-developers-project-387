@@ -15,11 +15,17 @@ import { useDocumentTitle } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
-import { type Booking, type EventType, listUpcomingBookings } from "../api/index.ts";
+import {
+  archiveEventType,
+  type Booking,
+  type EventType,
+  listUpcomingBookings,
+  unarchiveEventType,
+} from "../api/index.ts";
 import { CreateEventTypeModal } from "../components/CreateEventTypeModal.tsx";
 import { LoadErrorAlert } from "../components/LoadErrorAlert.tsx";
 import { formatDuration, formatShortSlot } from "../format.ts";
-import { loadEventTypes, unwrap } from "../load-api.ts";
+import { loadAllEventTypes, unwrap } from "../load-api.ts";
 import { useLoad } from "../useLoad.ts";
 
 type UpcomingBooking = Booking & {
@@ -55,7 +61,7 @@ export function AdminPage() {
 function UpcomingBookingsSection() {
   const headingId = useId();
   const bookings = useLoad(loadUpcomingBookings);
-  const eventTypes = useLoad(loadEventTypes);
+  const eventTypes = useLoad(loadAllEventTypes);
 
   const failed = bookings.status === "error" || eventTypes.status === "error";
   const loading = !failed && (bookings.status === "loading" || eventTypes.status === "loading");
@@ -171,16 +177,20 @@ function BookingsTable({
 
 function EventTypesSection() {
   const headingId = useId();
-  const loaded = useLoad(loadEventTypes);
+  const loaded = useLoad(loadAllEventTypes);
   // Types created on this page, newest first: they join the loaded list without a reload.
   const [created, setCreated] = useState<EventType[]>([]);
+  // Archive state changed on this page, by event type id: it wins over the loaded list.
+  const [changed, setChanged] = useState<Map<string, EventType>>(new Map());
   const [modalOpened, setModalOpened] = useState(false);
   const [focusCreateButton, setFocusCreateButton] = useState(false);
   const createButton = useRef<HTMLButtonElement>(null);
 
   const eventTypes =
     loaded.status === "success"
-      ? [...created, ...[...loaded.data].sort(byCreatedAt).reverse()]
+      ? [...created, ...[...loaded.data].sort(byCreatedAt).reverse()].map(
+          (eventType) => changed.get(eventType.id) ?? eventType,
+        )
       : undefined;
   const isEmpty = eventTypes?.length === 0;
 
@@ -197,6 +207,10 @@ function EventTypesSection() {
     setModalOpened(false);
     setFocusCreateButton(true);
     notifications.show({ message: "Тип встречи создан", color: "green" });
+  }
+
+  function handleChanged(eventType: EventType) {
+    setChanged((map) => new Map(map).set(eventType.id, eventType));
   }
 
   const openModal = () => setModalOpened(true);
@@ -233,7 +247,9 @@ function EventTypesSection() {
         </Paper>
       )}
 
-      {eventTypes && eventTypes.length > 0 && <EventTypesTable eventTypes={eventTypes} />}
+      {eventTypes && eventTypes.length > 0 && (
+        <EventTypesTable eventTypes={eventTypes} onChanged={handleChanged} />
+      )}
 
       <CreateEventTypeModal
         opened={modalOpened}
@@ -248,7 +264,13 @@ function byCreatedAt(a: EventType, b: EventType) {
   return Date.parse(a.createdAt) - Date.parse(b.createdAt);
 }
 
-function EventTypesTable({ eventTypes }: { eventTypes: EventType[] }) {
+function EventTypesTable({
+  eventTypes,
+  onChanged,
+}: {
+  eventTypes: EventType[];
+  onChanged: (eventType: EventType) => void;
+}) {
   return (
     <Table.ScrollContainer minWidth={560}>
       <Table highlightOnHover>
@@ -257,6 +279,7 @@ function EventTypesTable({ eventTypes }: { eventTypes: EventType[] }) {
             <Table.Th>Название</Table.Th>
             <Table.Th>Длительность</Table.Th>
             <Table.Th>Описание</Table.Th>
+            <Table.Th>Запись</Table.Th>
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
@@ -275,10 +298,59 @@ function EventTypesTable({ eventTypes }: { eventTypes: EventType[] }) {
                   {eventType.description}
                 </Text>
               </Table.Td>
+              <Table.Td style={{ whiteSpace: "nowrap" }}>
+                <ArchiveControl eventType={eventType} onChanged={onChanged} />
+              </Table.Td>
             </Table.Tr>
           ))}
         </Table.Tbody>
       </Table>
     </Table.ScrollContainer>
+  );
+}
+
+/** «В архиве» and «Вернуть» for an archived type, «Снять с записи» for the others. */
+function ArchiveControl({
+  eventType,
+  onChanged,
+}: {
+  eventType: EventType;
+  onChanged: (eventType: EventType) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const label = eventType.archived ? "Вернуть" : "Снять с записи";
+
+  async function toggle() {
+    setBusy(true);
+    try {
+      const call = eventType.archived ? unarchiveEventType : archiveEventType;
+      onChanged(await unwrap(call({ path: { id: eventType.id } })));
+    } catch {
+      notifications.show({
+        message: "Не удалось изменить тип встречи. Попробуйте ещё раз.",
+        color: "red",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Group gap="xs" wrap="nowrap">
+      {eventType.archived && (
+        <Badge color="gray" variant="light">
+          В архиве
+        </Badge>
+      )}
+      <Button
+        variant="default"
+        size="xs"
+        loading={busy}
+        onClick={toggle}
+        aria-label={`${label}: ${eventType.title}`}
+      >
+        {label}
+      </Button>
+    </Group>
   );
 }

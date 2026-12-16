@@ -22,3 +22,8 @@ export async function unwrap<T>(
 export function loadEventTypes(): Promise<EventType[]> {
   return unwrap(listEventTypes(), Array.isArray);
 }
+
+/** The admin's list: archived event types too. */
+export function loadAllEventTypes(): Promise<EventType[]> {
+  return unwrap(listEventTypes({ query: { includeArchived: true } }), Array.isArray);
+}

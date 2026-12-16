@@ -16,6 +16,7 @@ const intro: EventType = {
   description: "Короткий звонок, чтобы познакомиться и понять задачу",
   durationMinutes: 30,
   createdAt: "2026-12-09T07:15:00.000Z",
+  archived: false,
 };
 
 const review: EventType = {
@@ -24,6 +25,7 @@ const review: EventType = {
   description: "",
   durationMinutes: 90,
   createdAt: "2026-12-10T12:00:00.000Z",
+  archived: false,
 };
 
 const created: EventType = {
@@ -32,6 +34,7 @@ const created: EventType = {
   description: "Обсудим архитектуру",
   durationMinutes: 90,
   createdAt: "2026-12-14T05:00:00.000Z",
+  archived: false,
 };
 
 const loadError = "Не удалось загрузить данные. Проверьте подключение и попробуйте ещё раз.";
@@ -480,5 +483,95 @@ describe("Админка: создание типа встречи", () => {
 
     respond();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
+
+describe("Админка: архив типов встреч", () => {
+  const archivedIntro: EventType = { ...intro, archived: true };
+
+  test("просит у API и архивные типы, у архивного показывает «В архиве» и «Вернуть»", async () => {
+    let includeArchived: string | null = null;
+    server.use(
+      http.get("/api/event-types", ({ request }) => {
+        includeArchived = new URL(request.url).searchParams.get("includeArchived");
+        return HttpResponse.json([archivedIntro, review]);
+      }),
+    );
+
+    renderAppAt("/admin");
+
+    const rows = within(await typesSection().findByRole("table")).getAllByRole("row");
+    expect(includeArchived).toBe("true");
+    const rowOf = (title: string) => {
+      const found = rows.find((row) => within(row).queryByText(title));
+      if (found === undefined) throw new Error(`No row for ${title}`);
+      return within(found);
+    };
+    const archivedRow = rowOf("Знакомство");
+    expect(archivedRow.getByText("В архиве")).toBeInTheDocument();
+    expect(archivedRow.getByRole("button", { name: "Вернуть: Знакомство" })).toBeInTheDocument();
+    const activeRow = rowOf("Разбор кода");
+    expect(activeRow.queryByText("В архиве")).not.toBeInTheDocument();
+    expect(
+      activeRow.getByRole("button", { name: "Снять с записи: Разбор кода" }),
+    ).toBeInTheDocument();
+  });
+
+  test("«Снять с записи» архивирует тип и показывает пометку «В архиве»", async () => {
+    server.use(
+      listing([intro]),
+      http.post(`/api/event-types/${intro.id}/archive`, () => HttpResponse.json(archivedIntro)),
+    );
+    const { user } = renderAppAt("/admin");
+
+    await user.click(
+      await typesSection().findByRole("button", { name: "Снять с записи: Знакомство" }),
+    );
+
+    expect(await typesSection().findByText("В архиве")).toBeInTheDocument();
+    expect(typesSection().getByRole("button", { name: "Вернуть: Знакомство" })).toBeInTheDocument();
+  });
+
+  test("«Вернуть» возвращает тип из архива, пометка «В архиве» исчезает", async () => {
+    server.use(
+      listing([archivedIntro]),
+      http.post(`/api/event-types/${intro.id}/unarchive`, () => HttpResponse.json(intro)),
+    );
+    const { user } = renderAppAt("/admin");
+
+    await user.click(await typesSection().findByRole("button", { name: "Вернуть: Знакомство" }));
+
+    expect(
+      await typesSection().findByRole("button", { name: "Снять с записи: Знакомство" }),
+    ).toBeInTheDocument();
+    expect(typesSection().queryByText("В архиве")).not.toBeInTheDocument();
+  });
+
+  test("показывает ошибку, если тип не удалось архивировать", async () => {
+    server.use(
+      listing([intro]),
+      http.post(`/api/event-types/${intro.id}/archive`, () =>
+        HttpResponse.json({}, { status: 500 }),
+      ),
+    );
+    const { user } = renderAppAt("/admin");
+
+    await user.click(
+      await typesSection().findByRole("button", { name: "Снять с записи: Знакомство" }),
+    );
+
+    expect(
+      await screen.findByText("Не удалось изменить тип встречи. Попробуйте ещё раз."),
+    ).toBeInTheDocument();
+    expect(typesSection().queryByText("В архиве")).not.toBeInTheDocument();
+  });
+
+  test("бронирование архивного типа показывается с настоящим названием", async () => {
+    server.use(listing([archivedIntro]), upcoming([ongoing]));
+
+    renderAppAt("/admin");
+
+    const row = within((await bookingsSection().findAllByRole("row"))[1]);
+    expect(row.getByText("Знакомство")).toBeInTheDocument();
   });
 });
