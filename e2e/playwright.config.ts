@@ -26,7 +26,10 @@ export default defineConfig({
     // Far from Moscow, and a day behind at appNow (Sunday 21:00): the scenario proves the screens
     // show owner time (МСК) whatever the browser's zone.
     timezoneId: "America/Los_Angeles",
-    trace: "retain-on-failure",
+    // PW_TRACE=on (the `browser` CI job) keeps the trace and screenshots of a passing run too,
+    // as evidence for the exact commit that was checked.
+    trace: process.env.PW_TRACE === "on" ? "on" : "retain-on-failure",
+    screenshot: process.env.PW_TRACE === "on" ? "on" : "only-on-failure",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [

@@ -49,3 +49,58 @@ jobs:
       - run: scripts/smoke.sh http://localhost:8080
       - if: always()
         run: docker logs app
+
+  # Independent browser check of the author's version: the exact head SHA of the PR, not the
+  # temporary merge commit. No secrets. The artifact keeps the SHA, the result, the trace and
+  # the screenshots; after a new push, the old artifact stays as evidence of the old version.
+  browser:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: jdx/mise-action@v5
+        with:
+          install: true
+          cache: true
+      - run: pnpm install --frozen-lockfile
+      - id: playwright
+        run: echo "version=$(e2e/node_modules/.bin/playwright --version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - run: e2e/node_modules/.bin/playwright install --with-deps --only-shell chromium
+      - name: Browser scenario
+        id: e2e
+        env:
+          PW_TRACE: "on"
+        run: mise run e2e
+      - name: Record the checked version
+        if: always()
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RESULT: ${{ steps.e2e.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "PR: #$PR_NUMBER"
+            echo "head SHA (git rev-parse HEAD): ${{ steps.sha.outputs.sha }}"
+            echo "result: $RESULT"
+            echo "run: $RUN_URL"
+          } | tee e2e/browser-check.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-check-${{ steps.sha.outputs.sha }}
+          path: |
+            e2e/browser-check.txt
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 14
