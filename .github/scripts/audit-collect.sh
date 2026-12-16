@@ -19,6 +19,14 @@ if [ -z "${APP_URL:-}" ]; then
   exit 1
 fi
 
+case "$APP_URL" in
+  https://*) ;;
+  *)
+    echo "::error::APP_URL must start with https://, got: $APP_URL"
+    exit 1
+    ;;
+esac
+
 # Wake the app: a sleeping Render service answers in 15–60 s.
 status=000
 for attempt in 1 2 3 4 5 6; do

@@ -21,7 +21,10 @@
       "Bash(gh issue edit:*)",
       "Bash(gh issue close:*)",
       "Bash(gh issue delete:*)",
-      "Bash(gh api:*)"
+      "Bash(gh api:*)",
+      "Bash(*$*)",
+      "Bash(*--body-file*)",
+      "Bash(* -F *)"
     ]
   }
 }
