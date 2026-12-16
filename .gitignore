@@ -11,3 +11,9 @@ dist/
 # Playwright output
 e2e/test-results/
 e2e/playwright-report/
+
+# Audit reports: audit.yml keeps them in $RUNNER_TEMP and the run artifact; never commit them
+.lighthouseci/
+audit-reports/
+*.report.json
+*.report.html
