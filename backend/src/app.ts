@@ -45,6 +45,15 @@ export function registerContractApi(
 
   app.get<{ Querystring: { includeArchived?: string } }>(
     "/event-types",
+    {
+      // Query values are strings (no coercion), so the contract's boolean is spelled out as an enum.
+      schema: {
+        querystring: {
+          type: "object",
+          properties: { includeArchived: { type: "string", enum: ["true", "false"] } },
+        },
+      },
+    },
     async (request): Promise<ListEventTypesResponse> =>
       store
         .listEventTypes()

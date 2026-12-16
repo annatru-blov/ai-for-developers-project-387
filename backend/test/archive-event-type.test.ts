@@ -48,6 +48,30 @@ describe("archiving an event type", () => {
     ]);
   });
 
+  it.each(["1", "yes", "True", ""])(
+    "rejects includeArchived=%j with validation_error",
+    async (value) => {
+      const { app } = await setup();
+
+      const res = await app.inject({ method: "GET", url: `/event-types?includeArchived=${value}` });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({
+        code: "validation_error",
+        fields: [{ field: "includeArchived" }],
+      });
+    },
+  );
+
+  it("accepts includeArchived=false as the guest catalog", async () => {
+    const { id, otherId, post, catalog } = await setup();
+    await post(`/event-types/${id}/archive`);
+
+    const list = await catalog("?includeArchived=false");
+
+    expect(list.map((t: { id: string }) => t.id)).toEqual([otherId]);
+  });
+
   it("still returns an archived type by id, with the flag", async () => {
     const { app, id, post } = await setup();
     await post(`/event-types/${id}/archive`);
