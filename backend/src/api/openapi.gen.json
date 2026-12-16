@@ -127,6 +127,16 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Тело не прошло проверку. Битый JSON и неверный Content-Type дают пустой fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidationError"
+                }
+              }
+            }
           }
         }
       },

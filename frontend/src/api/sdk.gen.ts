@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { ArchiveEventTypeData, ArchiveEventTypeErrors, ArchiveEventTypeResponses, CreateBookingData, CreateBookingErrors, CreateBookingResponses, CreateEventTypeData, CreateEventTypeErrors, CreateEventTypeResponses, GetEventTypeData, GetEventTypeErrors, GetEventTypeResponses, GetSlotCalendarData, GetSlotCalendarErrors, GetSlotCalendarResponses, ListEventTypesData, ListEventTypesResponses, ListUpcomingBookingsData, ListUpcomingBookingsResponses, UnarchiveEventTypeData, UnarchiveEventTypeErrors, UnarchiveEventTypeResponses } from './types.gen';
+import type { ArchiveEventTypeData, ArchiveEventTypeErrors, ArchiveEventTypeResponses, CreateBookingData, CreateBookingErrors, CreateBookingResponses, CreateEventTypeData, CreateEventTypeErrors, CreateEventTypeResponses, GetEventTypeData, GetEventTypeErrors, GetEventTypeResponses, GetSlotCalendarData, GetSlotCalendarErrors, GetSlotCalendarResponses, ListEventTypesData, ListEventTypesErrors, ListEventTypesResponses, ListUpcomingBookingsData, ListUpcomingBookingsResponses, UnarchiveEventTypeData, UnarchiveEventTypeErrors, UnarchiveEventTypeResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -36,7 +36,7 @@ export const createBooking = <ThrowOnError extends boolean = false>(options: Opt
  * Типы встреч по возрастанию createdAt. По умолчанию без архивных (для гостей);
  * `includeArchived=true` возвращает и архивные (для Админки).
  */
-export const listEventTypes = <ThrowOnError extends boolean = false>(options?: Options<ListEventTypesData, ThrowOnError>): RequestResult<ListEventTypesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListEventTypesResponses, unknown, ThrowOnError>({ url: '/event-types', ...options });
+export const listEventTypes = <ThrowOnError extends boolean = false>(options?: Options<ListEventTypesData, ThrowOnError>): RequestResult<ListEventTypesResponses, ListEventTypesErrors, ThrowOnError> => (options?.client ?? client).get<ListEventTypesResponses, ListEventTypesErrors, ThrowOnError>({ url: '/event-types', ...options });
 
 export const createEventType = <ThrowOnError extends boolean = false>(options: Options<CreateEventTypeData, ThrowOnError>): RequestResult<CreateEventTypeResponses, CreateEventTypeErrors, ThrowOnError> => (options.client ?? client).post<CreateEventTypeResponses, CreateEventTypeErrors, ThrowOnError>({
     url: '/event-types',

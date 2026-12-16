@@ -143,7 +143,7 @@ model SlotConflictError {
  */
 @route("/event-types")
 @get
-op listEventTypes(@query includeArchived?: boolean): EventType[];
+op listEventTypes(@query includeArchived?: boolean): EventType[] | ValidationError;
 
 @route("/event-types")
 @post

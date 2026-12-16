@@ -320,6 +320,15 @@ export interface operations {
                     "application/json": components["schemas"]["EventType"][];
                 };
             };
+            /** @description Тело не прошло проверку. Битый JSON и неверный Content-Type дают пустой fields. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
+                };
+            };
         };
     };
     createEventType: {

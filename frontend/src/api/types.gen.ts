@@ -195,6 +195,15 @@ export type ListEventTypesData = {
     url: '/event-types';
 };
 
+export type ListEventTypesErrors = {
+    /**
+     * Тело не прошло проверку. Битый JSON и неверный Content-Type дают пустой fields.
+     */
+    400: ValidationError;
+};
+
+export type ListEventTypesError = ListEventTypesErrors[keyof ListEventTypesErrors];
+
 export type ListEventTypesResponses = {
     /**
      * The request has succeeded.
