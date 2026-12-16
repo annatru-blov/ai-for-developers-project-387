@@ -28,7 +28,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Типы встреч по возрастанию createdAt. */
+        /**
+         * @description Типы встреч по возрастанию createdAt. По умолчанию без архивных (для гостей);
+         *     `includeArchived=true` возвращает и архивные (для Админки).
+         */
         get: operations["listEventTypes"];
         put?: never;
         post: operations["createEventType"];
@@ -54,6 +57,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/event-types/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Снять тип с записи. Идемпотентно: повторный вызов возвращает тот же архивный тип. */
+        post: operations["archiveEventType"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/event-types/{id}/slots": {
         parameters: {
             query?: never;
@@ -61,10 +81,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Слоты на 14 дней окна записи. */
+        /** @description Слоты на 14 дней окна записи. Для архивного типа слотов нет. */
         get: operations["getSlotCalendar"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/event-types/{id}/unarchive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Вернуть тип из архива. Идемпотентно: действующий тип возвращается без изменений. */
+        post: operations["unarchiveEventType"];
         delete?: never;
         options?: never;
         head?: never;
@@ -113,7 +150,7 @@ export interface components {
             /** Format: int32 */
             durationMinutes: number;
         };
-        /** @description Тип встречи, который владелец предлагает гостям. Неизменяем. */
+        /** @description Тип встречи, который владелец предлагает гостям. Неизменяем, кроме состояния архива. */
         EventType: {
             /** Format: uuid */
             id: string;
@@ -124,6 +161,14 @@ export interface components {
             durationMinutes: number;
             /** Format: date-time */
             createdAt: string;
+            /** @description Архивный тип встречи не показывается гостям и не принимает новых бронирований. */
+            archived: boolean;
+        };
+        /** @description Тип встречи в архиве: новые бронирования и слоты для него недоступны. */
+        EventTypeArchivedError: {
+            /** @enum {string} */
+            code: "event_type_archived";
+            message: string;
         };
         EventTypeNotFoundError: {
             /** @enum {string} */
@@ -244,20 +289,22 @@ export interface operations {
                     "application/json": components["schemas"]["EventTypeNotFoundError"];
                 };
             };
-            /** @description Слот уже занят пересекающимся бронированием или уже начался. */
+            /** @description Тип встречи в архиве: новые бронирования и слоты для него недоступны. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SlotConflictError"];
+                    "application/json": components["schemas"]["EventTypeArchivedError"] | components["schemas"]["SlotConflictError"];
                 };
             };
         };
     };
     listEventTypes: {
         parameters: {
-            query?: never;
+            query?: {
+                includeArchived?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -271,6 +318,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventType"][];
+                };
+            };
+            /** @description Тело не прошло проверку. Битый JSON и неверный Content-Type дают пустой fields. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationError"];
                 };
             };
         };
@@ -339,6 +395,37 @@ export interface operations {
             };
         };
     };
+    archiveEventType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventType"];
+                };
+            };
+            /** @description The server cannot find the requested resource. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventTypeNotFoundError"];
+                };
+            };
+        };
+    };
     getSlotCalendar: {
         parameters: {
             query?: never;
@@ -357,6 +444,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SlotCalendar"];
+                };
+            };
+            /** @description The server cannot find the requested resource. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventTypeNotFoundError"];
+                };
+            };
+            /** @description Тип встречи в архиве: новые бронирования и слоты для него недоступны. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventTypeArchivedError"];
+                };
+            };
+        };
+    };
+    unarchiveEventType: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request has succeeded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventType"];
                 };
             };
             /** @description The server cannot find the requested resource. */

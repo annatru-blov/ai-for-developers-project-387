@@ -16,6 +16,7 @@ function setup({ now = mondayMorning, durationMinutes = 30 } = {}) {
     description: "",
     durationMinutes,
     createdAt: "2026-12-01T09:00:00.000Z",
+    archived: false,
   };
   store.addEventType(eventType);
 

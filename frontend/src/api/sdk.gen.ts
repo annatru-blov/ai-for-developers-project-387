@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateBookingData, CreateBookingErrors, CreateBookingResponses, CreateEventTypeData, CreateEventTypeErrors, CreateEventTypeResponses, GetEventTypeData, GetEventTypeErrors, GetEventTypeResponses, GetSlotCalendarData, GetSlotCalendarErrors, GetSlotCalendarResponses, ListEventTypesData, ListEventTypesResponses, ListUpcomingBookingsData, ListUpcomingBookingsResponses } from './types.gen';
+import type { ArchiveEventTypeData, ArchiveEventTypeErrors, ArchiveEventTypeResponses, CreateBookingData, CreateBookingErrors, CreateBookingResponses, CreateEventTypeData, CreateEventTypeErrors, CreateEventTypeResponses, GetEventTypeData, GetEventTypeErrors, GetEventTypeResponses, GetSlotCalendarData, GetSlotCalendarErrors, GetSlotCalendarResponses, ListEventTypesData, ListEventTypesErrors, ListEventTypesResponses, ListUpcomingBookingsData, ListUpcomingBookingsResponses, UnarchiveEventTypeData, UnarchiveEventTypeErrors, UnarchiveEventTypeResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -33,9 +33,10 @@ export const createBooking = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
- * Типы встреч по возрастанию createdAt.
+ * Типы встреч по возрастанию createdAt. По умолчанию без архивных (для гостей);
+ * `includeArchived=true` возвращает и архивные (для Админки).
  */
-export const listEventTypes = <ThrowOnError extends boolean = false>(options?: Options<ListEventTypesData, ThrowOnError>): RequestResult<ListEventTypesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<ListEventTypesResponses, unknown, ThrowOnError>({ url: '/event-types', ...options });
+export const listEventTypes = <ThrowOnError extends boolean = false>(options?: Options<ListEventTypesData, ThrowOnError>): RequestResult<ListEventTypesResponses, ListEventTypesErrors, ThrowOnError> => (options?.client ?? client).get<ListEventTypesResponses, ListEventTypesErrors, ThrowOnError>({ url: '/event-types', ...options });
 
 export const createEventType = <ThrowOnError extends boolean = false>(options: Options<CreateEventTypeData, ThrowOnError>): RequestResult<CreateEventTypeResponses, CreateEventTypeErrors, ThrowOnError> => (options.client ?? client).post<CreateEventTypeResponses, CreateEventTypeErrors, ThrowOnError>({
     url: '/event-types',
@@ -49,6 +50,16 @@ export const createEventType = <ThrowOnError extends boolean = false>(options: O
 export const getEventType = <ThrowOnError extends boolean = false>(options: Options<GetEventTypeData, ThrowOnError>): RequestResult<GetEventTypeResponses, GetEventTypeErrors, ThrowOnError> => (options.client ?? client).get<GetEventTypeResponses, GetEventTypeErrors, ThrowOnError>({ url: '/event-types/{id}', ...options });
 
 /**
- * Слоты на 14 дней окна записи.
+ * Снять тип с записи. Идемпотентно: повторный вызов возвращает тот же архивный тип.
+ */
+export const archiveEventType = <ThrowOnError extends boolean = false>(options: Options<ArchiveEventTypeData, ThrowOnError>): RequestResult<ArchiveEventTypeResponses, ArchiveEventTypeErrors, ThrowOnError> => (options.client ?? client).post<ArchiveEventTypeResponses, ArchiveEventTypeErrors, ThrowOnError>({ url: '/event-types/{id}/archive', ...options });
+
+/**
+ * Слоты на 14 дней окна записи. Для архивного типа слотов нет.
  */
 export const getSlotCalendar = <ThrowOnError extends boolean = false>(options: Options<GetSlotCalendarData, ThrowOnError>): RequestResult<GetSlotCalendarResponses, GetSlotCalendarErrors, ThrowOnError> => (options.client ?? client).get<GetSlotCalendarResponses, GetSlotCalendarErrors, ThrowOnError>({ url: '/event-types/{id}/slots', ...options });
+
+/**
+ * Вернуть тип из архива. Идемпотентно: действующий тип возвращается без изменений.
+ */
+export const unarchiveEventType = <ThrowOnError extends boolean = false>(options: Options<UnarchiveEventTypeData, ThrowOnError>): RequestResult<UnarchiveEventTypeResponses, UnarchiveEventTypeErrors, ThrowOnError> => (options.client ?? client).post<UnarchiveEventTypeResponses, UnarchiveEventTypeErrors, ThrowOnError>({ url: '/event-types/{id}/unarchive', ...options });

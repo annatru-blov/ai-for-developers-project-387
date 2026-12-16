@@ -11,6 +11,7 @@ function eventType(title: string, createdAt: string) {
     description: "",
     durationMinutes: 30,
     createdAt,
+    archived: false,
   };
 }
 

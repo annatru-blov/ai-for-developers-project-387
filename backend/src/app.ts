@@ -9,6 +9,7 @@ type ListEventTypesResponse =
 type EventTypeNotFoundError = components["schemas"]["EventTypeNotFoundError"];
 type CreateEventTypeBody =
   operations["createEventType"]["requestBody"]["content"]["application/json"];
+type EventTypeArchivedError = components["schemas"]["EventTypeArchivedError"];
 type SlotNotOfferedError = components["schemas"]["SlotNotOfferedError"];
 type SlotConflictError = components["schemas"]["SlotConflictError"];
 type CreateBookingBody = operations["createBooking"]["requestBody"]["content"]["application/json"];
@@ -42,10 +43,22 @@ export function registerContractApi(
 
   app.get("/health", async () => ({ status: "ok" }));
 
-  app.get(
+  app.get<{ Querystring: { includeArchived?: string } }>(
     "/event-types",
-    async (): Promise<ListEventTypesResponse> =>
-      store.listEventTypes().sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
+    {
+      // Query values are strings (no coercion), so the contract's boolean is spelled out as an enum.
+      schema: {
+        querystring: {
+          type: "object",
+          properties: { includeArchived: { type: "string", enum: ["true", "false"] } },
+        },
+      },
+    },
+    async (request): Promise<ListEventTypesResponse> =>
+      store
+        .listEventTypes()
+        .filter((eventType) => request.query.includeArchived === "true" || !eventType.archived)
+        .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
   );
 
   app.post<{ Body: CreateEventTypeBody }>(
@@ -62,6 +75,7 @@ export function registerContractApi(
         description,
         durationMinutes,
         createdAt: new Date(now()).toISOString(),
+        archived: false,
       };
       store.addEventType(eventType);
       return reply.code(201).send(eventType);
@@ -74,9 +88,21 @@ export function registerContractApi(
     return eventType;
   });
 
+  for (const [action, archived] of [
+    ["archive", true],
+    ["unarchive", false],
+  ] as const) {
+    app.post<{ Params: { id: string } }>(`/event-types/:id/${action}`, async (request, reply) => {
+      const eventType = store.setArchived(request.params.id, archived);
+      if (eventType === undefined) return reply.code(404).send(eventTypeNotFound);
+      return eventType;
+    });
+  }
+
   app.get<{ Params: { id: string } }>("/event-types/:id/slots", async (request, reply) => {
     const eventType = store.findEventType(request.params.id);
     if (eventType === undefined) return reply.code(404).send(eventTypeNotFound);
+    if (eventType.archived) return reply.code(409).send(eventTypeArchived);
     const bookings = store.listBookings().map((booking) => ({
       startsAt: Date.parse(booking.startsAt),
       endsAt: Date.parse(booking.endsAt),
@@ -103,6 +129,7 @@ export function registerContractApi(
       const { eventTypeId, startsAt, guestName, guestEmail, note = "" } = request.body;
       const eventType = store.findEventType(eventTypeId);
       if (eventType === undefined) return reply.code(404).send(eventTypeNotFound);
+      if (eventType.archived) return reply.code(409).send(eventTypeArchived);
       const start = Date.parse(startsAt);
       if (!isOfferedStart(start, eventType.durationMinutes, now())) {
         return reply.code(400).send(slotNotOffered);
@@ -127,6 +154,11 @@ export function registerContractApi(
 const eventTypeNotFound: EventTypeNotFoundError = {
   code: "event_type_not_found",
   message: "Event type not found",
+};
+
+const eventTypeArchived: EventTypeArchivedError = {
+  code: "event_type_archived",
+  message: "Event type is archived",
 };
 
 const slotNotOffered: SlotNotOfferedError = {

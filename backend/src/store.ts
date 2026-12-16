@@ -10,6 +10,8 @@ export type Store = {
   /** Event types in insertion order. */
   listEventTypes(): EventType[];
   findEventType(id: string): EventType | undefined;
+  /** Sets the archive state of an event type and returns it, or undefined for an unknown id. */
+  setArchived(id: string, archived: boolean): EventType | undefined;
   /**
    * Saves the booking unless it overlaps a booking of any event type, and tells whether it did.
    * The check and the insert are one synchronous step, so of two concurrent requests for
@@ -33,6 +35,11 @@ export function createMemoryStore(): Store {
     },
     findEventType(id) {
       return eventTypes.find((eventType) => eventType.id === id);
+    },
+    setArchived(id, archived) {
+      const eventType = eventTypes.find((candidate) => candidate.id === id);
+      if (eventType !== undefined) eventType.archived = archived;
+      return eventType;
     },
     addBookingIfFree(booking) {
       const interval = toInterval(booking);

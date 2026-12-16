@@ -10,6 +10,7 @@ const eventType = {
   description: "Короткий звонок",
   durationMinutes: 30,
   createdAt: "2026-12-10T12:00:00.000Z",
+  archived: false,
 };
 
 describe("GET /event-types/{id}", () => {

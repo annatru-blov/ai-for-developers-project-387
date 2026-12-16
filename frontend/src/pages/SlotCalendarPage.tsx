@@ -35,7 +35,7 @@ import {
 import { LoadErrorAlert } from "../components/LoadErrorAlert.tsx";
 import { formatDay, formatDuration, formatSlot, formatTime, ownerTimeZone } from "../format.ts";
 import { unwrap } from "../load-api.ts";
-import { useLoad } from "../useLoad.ts";
+import { type Load, useLoad } from "../useLoad.ts";
 
 type EventTypeResult = { found: true; eventType: EventType } | { found: false };
 
@@ -47,8 +47,11 @@ async function loadEventType(id: string): Promise<EventTypeResult> {
   return { found: true, eventType: await unwrap(result) };
 }
 
-function loadSlotCalendar(id: string): Promise<SlotCalendar> {
-  return unwrap(getSlotCalendar({ path: { id } }), (calendar) => Array.isArray(calendar.days));
+/** The calendar, or null when the event type has been archived. */
+async function loadSlotCalendar(id: string): Promise<SlotCalendar | null> {
+  const result = await getSlotCalendar({ path: { id } });
+  if (result.response?.status === 409 && result.error?.code === "event_type_archived") return null;
+  return unwrap(result, (calendar) => Array.isArray(calendar.days));
 }
 
 const hasFreeSlots = (day: SlotDay) => day.slots.some((slot) => slot.status === "free");
@@ -73,7 +76,7 @@ type Choice = { date?: string; start: string | null };
 export function SlotCalendarPage() {
   const { eventTypeId = "" } = useParams();
   const eventType = useLoad(useCallback(() => loadEventType(eventTypeId), [eventTypeId]));
-  const calendar = useLoad(useCallback(() => loadSlotCalendar(eventTypeId), [eventTypeId]));
+  const calendarLoad = useLoad(useCallback(() => loadSlotCalendar(eventTypeId), [eventTypeId]));
 
   const [choice, setChoice] = useState<Choice>({ start: null });
   const [formOpen, setFormOpen] = useState(false);
@@ -82,22 +85,33 @@ export function SlotCalendarPage() {
   const [focusChosen, setFocusChosen] = useState(false);
   const [booking, setBooking] = useState<Booking | null>(null);
   const [goneOnSubmit, setGoneOnSubmit] = useState(false);
+  const [archivedOnSubmit, setArchivedOnSubmit] = useState(false);
 
   const found =
     eventType.status === "success" && eventType.data.found ? eventType.data.eventType : undefined;
   const notFound = goneOnSubmit || (eventType.status === "success" && !eventType.data.found);
 
+  const archived =
+    archivedOnSubmit ||
+    found?.archived === true ||
+    (calendarLoad.status === "success" && calendarLoad.data === null);
+
   useDocumentTitle(
-    notFound
-      ? "Тип встречи не найден — Календарь звонков"
-      : booking !== null
-        ? "Вы записаны — Календарь звонков"
-        : found !== undefined
-          ? `${found.title} — Календарь звонков`
-          : "Календарь звонков",
+    archived
+      ? "Тип встречи больше не проводится — Календарь звонков"
+      : notFound
+        ? "Тип встречи не найден — Календарь звонков"
+        : booking !== null
+          ? "Вы записаны — Календарь звонков"
+          : found !== undefined
+            ? `${found.title} — Календарь звонков`
+            : "Календарь звонков",
   );
 
+  if (archived) return <EventTypeArchived />;
   if (notFound) return <EventTypeNotFound />;
+  // An archived type (calendar null) returned above.
+  const calendar = calendarLoad as Load<SlotCalendar>;
   if (booking !== null && found !== undefined) {
     return <BookingConfirmation booking={booking} eventType={found} />;
   }
@@ -154,6 +168,7 @@ export function SlotCalendarPage() {
                   onBooked={setBooking}
                   onSlotGone={returnAfterSlotGone}
                   onEventTypeNotFound={() => setGoneOnSubmit(true)}
+                  onEventTypeArchived={() => setArchivedOnSubmit(true)}
                 />
               </FormColumn>
             ) : calendar.status === "success" && eventType.status === "success" ? (
@@ -439,6 +454,25 @@ function Slots({
         </Stack>
       )}
     </Box>
+  );
+}
+
+function EventTypeArchived() {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => headingRef.current?.focus(), []);
+
+  return (
+    <Container size="sm" py="xl">
+      <Stack gap="md" align="flex-start">
+        <Title order={1} ref={headingRef} tabIndex={-1}>
+          Этот тип встречи больше не проводится
+        </Title>
+        <Text c="dimmed">Выберите другой тип встречи из каталога.</Text>
+        <Anchor component={Link} to="/book">
+          К выбору типа встречи
+        </Anchor>
+      </Stack>
+    </Container>
   );
 }
 

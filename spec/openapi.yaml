@@ -33,11 +33,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventTypeNotFoundError'
         '409':
-          description: Слот уже занят пересекающимся бронированием или уже начался.
+          description: 'Тип встречи в архиве: новые бронирования и слоты для него недоступны.'
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SlotConflictError'
+                anyOf:
+                  - $ref: '#/components/schemas/EventTypeArchivedError'
+                  - $ref: '#/components/schemas/SlotConflictError'
       requestBody:
         required: true
         content:
@@ -60,8 +62,16 @@ paths:
   /event-types:
     get:
       operationId: listEventTypes
-      description: Типы встреч по возрастанию createdAt.
-      parameters: []
+      description: |-
+        Типы встреч по возрастанию createdAt. По умолчанию без архивных (для гостей);
+        `includeArchived=true` возвращает и архивные (для Админки).
+      parameters:
+        - name: includeArchived
+          in: query
+          required: false
+          schema:
+            type: boolean
+          explode: false
       responses:
         '200':
           description: The request has succeeded.
@@ -71,6 +81,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/EventType'
+        '400':
+          description: Тело не прошло проверку. Битый JSON и неверный Content-Type дают пустой fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
     post:
       operationId: createEventType
       parameters: []
@@ -115,10 +131,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventTypeNotFoundError'
+  /event-types/{id}/archive:
+    post:
+      operationId: archiveEventType
+      description: 'Снять тип с записи. Идемпотентно: повторный вызов возвращает тот же архивный тип.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventType'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventTypeNotFoundError'
   /event-types/{id}/slots:
     get:
       operationId: getSlotCalendar
-      description: Слоты на 14 дней окна записи.
+      description: Слоты на 14 дней окна записи. Для архивного типа слотов нет.
       parameters:
         - name: id
           in: path
@@ -132,6 +171,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SlotCalendar'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventTypeNotFoundError'
+        '409':
+          description: 'Тип встречи в архиве: новые бронирования и слоты для него недоступны.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventTypeArchivedError'
+  /event-types/{id}/unarchive:
+    post:
+      operationId: unarchiveEventType
+      description: 'Вернуть тип из архива. Идемпотентно: действующий тип возвращается без изменений.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventType'
         '404':
           description: The server cannot find the requested resource.
           content:
@@ -237,6 +305,7 @@ components:
         - description
         - durationMinutes
         - createdAt
+        - archived
       properties:
         id:
           type: string
@@ -257,7 +326,23 @@ components:
         createdAt:
           type: string
           format: date-time
-      description: Тип встречи, который владелец предлагает гостям. Неизменяем.
+        archived:
+          type: boolean
+          description: Архивный тип встречи не показывается гостям и не принимает новых бронирований.
+      description: Тип встречи, который владелец предлагает гостям. Неизменяем, кроме состояния архива.
+    EventTypeArchivedError:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          enum:
+            - event_type_archived
+        message:
+          type: string
+      description: 'Тип встречи в архиве: новые бронирования и слоты для него недоступны.'
     EventTypeNotFoundError:
       type: object
       required:
