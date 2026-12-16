@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# Independent review of a pull request. The review criteria come from REVIEW.md of the base
-# branch, so a PR cannot weaken its own review; they go into the prompt in full.
+# Independent review of a pull request. This script, the permissions and the criteria
+# (REVIEW.md) come from the base branch ($REVIEW_TOOLS), so a PR cannot weaken its own review.
+# The PR head ($GITHUB_WORKSPACE/pr) is read as data only: its .claude/ settings, hooks, MCP
+# servers and skills are not loaded (--setting-sources user, --strict-mcp-config,
+# --disable-slash-commands), otherwise a hook in the PR would run next to the model key.
 set -euo pipefail
+tools="${REVIEW_TOOLS:?}"
+cd "$GITHUB_WORKSPACE/pr"
 
 if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && [ -z "${ANTHROPIC_API_KEY:-}" ]; then
   echo "::error::Add the CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret."
@@ -11,8 +16,9 @@ if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
   unset ANTHROPIC_API_KEY
 fi
 
-criteria=$(git show "${BASE_SHA}:REVIEW.md" 2>/dev/null || true)
-if [ -z "$criteria" ]; then
+if [ -s "$GITHUB_WORKSPACE/base/REVIEW.md" ]; then
+  criteria=$(cat "$GITHUB_WORKSPACE/base/REVIEW.md")
+else
   criteria="(REVIEW.md is not in the base branch yet; this PR adds it.)
 $(cat REVIEW.md)"
 fi
@@ -49,8 +55,11 @@ PROMPT
 claude -p "$prompt" \
   --model claude-sonnet-5-5 \
   --permission-mode dontAsk \
-  --settings .github/claude/review-settings.json \
-  --output-format json > "$RUNNER_TEMP/review.json"
+  --settings "$tools/.github/claude/review-settings.json" \
+  --setting-sources user \
+  --strict-mcp-config \
+  --disable-slash-commands \
+  --output-format json < /dev/null > "$RUNNER_TEMP/review.json"
 
 jq -r '.result // empty' "$RUNNER_TEMP/review.json" > "$RUNNER_TEMP/review.md"
 cat "$RUNNER_TEMP/review.md"
