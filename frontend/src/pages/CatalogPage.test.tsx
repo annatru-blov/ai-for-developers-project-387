@@ -13,6 +13,7 @@ const intro: EventType = {
   description: "Короткий звонок, чтобы познакомиться и понять задачу",
   durationMinutes: 30,
   createdAt: "2026-12-09T07:15:00.000Z",
+  archived: false,
 };
 
 const review: EventType = {
@@ -21,6 +22,7 @@ const review: EventType = {
   description: "",
   durationMinutes: 90,
   createdAt: "2026-12-10T12:00:00.000Z",
+  archived: false,
 };
 
 const loadError = "Не удалось загрузить данные. Проверьте подключение и попробуйте ещё раз.";

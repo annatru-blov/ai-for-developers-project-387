@@ -61,6 +61,7 @@ type Props = {
   onBooked: (booking: Booking) => void;
   onSlotGone: (reason: SlotGone) => void;
   onEventTypeNotFound: () => void;
+  onEventTypeArchived: () => void;
 };
 
 /**
@@ -77,6 +78,7 @@ export function BookingForm({
   onBooked,
   onSlotGone,
   onEventTypeNotFound,
+  onEventTypeArchived,
 }: Props) {
   const [errors, setErrors] = useState<Errors>({});
   const [validateOnChange, setValidateOnChange] = useState(false);
@@ -138,6 +140,7 @@ export function BookingForm({
     }
     if (status === 400 && code === "slot_not_offered") return onSlotGone(code);
     if (status === 404 && code === "event_type_not_found") return onEventTypeNotFound();
+    if (status === 409 && code === "event_type_archived") return onEventTypeArchived();
     if (status === 400 && error?.code === "validation_error" && Array.isArray(error.fields)) {
       const serverErrors: Errors = {};
       for (const { field } of error.fields) {

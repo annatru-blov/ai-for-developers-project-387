@@ -13,6 +13,7 @@ const intro: EventType = {
   description: "Короткий звонок, чтобы познакомиться и понять задачу",
   durationMinutes: 30,
   createdAt: "2026-12-09T07:15:00.000Z",
+  archived: false,
 };
 
 /** A Moscow wall-clock time of a date as the UTC instant the API sends. */
@@ -133,6 +134,45 @@ describe("Календарь слотов", () => {
 
     await user.click(page().getByRole("button", { name: "вторник, 15 декабря" }));
     expect(page().queryByRole("button", { name: "Продолжить" })).not.toBeInTheDocument();
+  });
+
+  test("для архивного типа показывает «Этот тип встречи больше не проводится» и ссылку в каталог", async () => {
+    serve({ eventType: { ...intro, archived: true } });
+
+    renderAppAt(`/book/${intro.id}`);
+
+    expect(
+      await page().findByRole("heading", {
+        level: 1,
+        name: "Этот тип встречи больше не проводится",
+      }),
+    ).toBeInTheDocument();
+    expect(page().getByRole("link", { name: "К выбору типа встречи" })).toHaveAttribute(
+      "href",
+      "/book",
+    );
+    expect(page().queryByRole("button", { name: "10:00" })).not.toBeInTheDocument();
+  });
+
+  test("показывает то же сообщение, если слоты ответили event_type_archived", async () => {
+    server.use(
+      http.get(`/api/event-types/${intro.id}`, () => HttpResponse.json(intro)),
+      http.get(`/api/event-types/${intro.id}/slots`, () =>
+        HttpResponse.json(
+          { code: "event_type_archived", message: "Event type is archived" },
+          { status: 409 },
+        ),
+      ),
+    );
+
+    renderAppAt(`/book/${intro.id}`);
+
+    expect(
+      await page().findByRole("heading", {
+        level: 1,
+        name: "Этот тип встречи больше не проводится",
+      }),
+    ).toBeInTheDocument();
   });
 
   test("показывает экран «Тип встречи не найден» для несуществующего типа", async () => {
@@ -490,6 +530,34 @@ describe("Бронирование", () => {
     expect(
       await page().findByRole("heading", { level: 1, name: "Тип встречи не найден" }),
     ).toBeInTheDocument();
+  });
+
+  test("показывает «Этот тип встречи больше не проводится», если тип архивировали при отправке", async () => {
+    server.use(
+      http.post("/api/bookings", () =>
+        HttpResponse.json(
+          { code: "event_type_archived", message: "Event type is archived" },
+          { status: 409 },
+        ),
+      ),
+    );
+    const { user } = await openForm();
+    await user.type(nameInput(), "Анна");
+    await user.type(emailInput(), "anna@example.com");
+
+    await user.click(bookButton());
+
+    expect(
+      await page().findByRole("heading", {
+        level: 1,
+        name: "Этот тип встречи больше не проводится",
+      }),
+    ).toBeInTheDocument();
+    expect(page().getByRole("link", { name: "К выбору типа встречи" })).toHaveAttribute(
+      "href",
+      "/book",
+    );
+    expect(page().queryByRole("heading", { name: "Вы записаны" })).not.toBeInTheDocument();
   });
 
   test("во время отправки блокирует форму и не отправляет второй запрос", async () => {
