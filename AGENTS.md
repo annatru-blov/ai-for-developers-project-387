@@ -36,6 +36,14 @@ The toolchain is pinned in `mise.toml` (node, pnpm, hk, pitchfork). Run everythi
 - pnpm 12 blocks dependency build scripts. Allow a new one under `allowBuilds` in `pnpm-workspace.yaml`, or `pnpm install` fails with `ERR_PNPM_IGNORED_BUILDS`.
 - Biome also formats Markdown and YAML. After editing docs or workflows, run `mise run format`.
 
+## GitHub Actions agent
+
+`.github/workflows/claude.yml` runs Claude Code (`@anthropic-ai/claude-code@2.1.348`, model `claude-sonnet-5-5`) when a trusted author writes `/claude`, `/oc` or `/opencode` in a new issue, PR or diff comment. The prompt is built in `.github/scripts/agent-run.sh`; the final message is posted back by `.github/scripts/agent-reply.sh`. In CI:
+
+- Comments, issues and `gh` calls use `GH_TOKEN` (the workflow `GITHUB_TOKEN`).
+- Push branches with the checkout credentials and open PRs with `GH_TOKEN="$AGENT_GITHUB_TOKEN" gh pr create`. Never push to `main`, never merge.
+- Permission mode `dontAsk` with `.github/claude/settings.json`: questions are denied, edits stay inside the repo.
+
 ## Origin
 
 The app was moved here from the first project, [annatru-blov/ai-for-developers-project-386](https://github.com/annatru-blov/ai-for-developers-project-386). Its tracker still holds the agreed decisions; new issues go to this repo only.
