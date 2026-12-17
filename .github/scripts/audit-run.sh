@@ -55,7 +55,11 @@ value out literally.
 
 4. Create an issue with gh issue create --repo ${GITHUB_REPOSITORY} --label audit --label needs-triage
    (in training mode also --label training). Pass the body with --body '...' in single quotes, so
-   the shell expands nothing in it (write a typographic ’ instead of an apostrophe). Write it in Russian:
+   the shell expands nothing in it (write a typographic ’ instead of an apostrophe). Claude Code
+   refuses a multi-line command in which a line starts with # or that holds a backtick, so write
+   section headings in bold (**Проблема**), never as # headings, and no backticks, in every --body
+   of an issue or a comment.
+   Write it in Russian:
    - title: the problem in user terms, prefixed with "[Учебная] " in training mode;
    - "Проблема": what is wrong, the Lighthouse audit id and title, measured value and score,
      category scores, why it matters for the guest or the owner of the calendar;
