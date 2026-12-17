@@ -39,11 +39,14 @@ jobs:
       MODE: ${{ inputs.report || 'live' }}
       # Only the repository variable: no free-form address, so the runner checks nothing else.
       APP_URL: ${{ vars.APP_URL }}
-      # Outside the working tree: reports never end up in a commit.
-      AUDIT_DIR: ${{ runner.temp }}/audit
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       ARTIFACT: audit-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
+      # Outside the working tree: reports never end up in a commit. Set here, not in the job's
+      # env: the runner context is not available there, and GitHub rejects the whole file.
+      - name: Choose the report folder
+        run: echo "AUDIT_DIR=$RUNNER_TEMP/audit" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
