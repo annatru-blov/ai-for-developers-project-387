@@ -1,0 +1,117 @@
+name: audit
+run-name: "audit ${{ inputs.report || 'live' }} (${{ github.event_name }})"
+
+# Daily Lighthouse audit of the deployed app. Actions collects the report and keeps it as an
+# artifact; the agent reads the summary, looks for existing issues and files an issue only for a
+# new finding. Its conclusion goes to the journal issue (label audit-log) with the run link.
+on:
+  schedule:
+    # Once a day, 03:17 UTC = 06:17 Moscow. Off the full hour, when GitHub queues are shorter.
+    # GitHub may delay or skip a scheduled run; the manual run below checks the same scenario.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      report:
+        description: "live: Lighthouse on APP_URL; training: the prepared training report with a known finding"
+        type: choice
+        options: [live, training]
+        default: live
+
+permissions: {}
+
+jobs:
+  audit:
+    # Only from main: a manual run from another branch would bring its own scripts and settings
+    # next to the model key. The schedule always runs on the default branch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # One audit at a time: a second run waits, so two runs never file the same finding twice.
+    concurrency:
+      group: audit
+      cancel-in-progress: false
+    permissions:
+      # Read-only checkout: the audit pushes nothing, so no AGENT_GITHUB_TOKEN here.
+      contents: read
+      # Journal comment, finding issues and their labels.
+      issues: write
+    env:
+      MODE: ${{ inputs.report || 'live' }}
+      # Only the repository variable: no free-form address, so the runner checks nothing else.
+      APP_URL: ${{ vars.APP_URL }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      ARTIFACT: audit-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      # Outside the working tree: reports never end up in a commit. Set here, not in the job's
+      # env: the runner context is not available there, and GitHub rejects the whole file.
+      - name: Choose the report folder
+        run: echo "AUDIT_DIR=$RUNNER_TEMP/audit" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Collect the report
+        run: .github/scripts/audit-collect.sh
+
+      - name: Summarize the report
+        run: node .github/scripts/audit-summary.mjs "$AUDIT_DIR"
+
+      # Saved before the model runs: the report stays even if the agent fails or times out.
+      - name: Save the report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: ${{ env.AUDIT_DIR }}
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: Prepare labels and the journal issue
+        id: journal
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: .github/scripts/audit-journal.sh
+
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.348
+
+      - name: Run the agent
+        id: agent
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Issues and comments; events from this token start no workflows (triage stays quiet).
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          JOURNAL: ${{ steps.journal.outputs.number }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: .github/scripts/audit-run.sh
+
+      - name: Post the conclusion to the journal
+        if: always() && steps.journal.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NUMBER: ${{ steps.journal.outputs.number }}
+          AGENT: ${{ steps.agent.outcome }}
+        run: |
+          if [ "$AGENT" != "success" ]; then
+            printf '**Аудит `%s`: агент не завершил разбор** (`%s`). Отчёт сохранён в артефакте `%s`, нужен человек.\n' \
+              "$MODE" "$AGENT" "$ARTIFACT" > "$RUNNER_TEMP/agent-fallback.txt"
+            jq -n --rawfile r "$RUNNER_TEMP/agent-fallback.txt" '{result: $r}' > "$RUNNER_TEMP/agent.json"
+          fi
+          .github/scripts/agent-reply.sh
+
+      - name: Save the agent output
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.ARTIFACT }}-agent
+          path: |
+            ${{ runner.temp }}/agent.json
+            ${{ runner.temp }}/reply.md
+          retention-days: 30
+          if-no-files-found: ignore
