@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.2.0](https://github.com/annatru-blov/ai-for-developers-project-387/compare/v0.1.0...v0.2.0) (2026-12-17)
+
+
+### Features
+
+* archive an event type ([#8](https://github.com/annatru-blov/ai-for-developers-project-387/issues/8)) ([6bdfed9](https://github.com/annatru-blov/ai-for-developers-project-387/commit/6bdfed98c14b510b1467db77569b70c5ced48ab0))
+* archive control in the admin ([#8](https://github.com/annatru-blov/ai-for-developers-project-387/issues/8)) ([e14c457](https://github.com/annatru-blov/ai-for-developers-project-387/commit/e14c4571f28abd9bf31e3df798af812336fefd8b))
+* refuse and explain bookings of an archived type ([#9](https://github.com/annatru-blov/ai-for-developers-project-387/issues/9)) ([94ae437](https://github.com/annatru-blov/ai-for-developers-project-387/commit/94ae4371dece6e74a665ec0fe6af4403324fd798))
+* архивный тип встречи ([#7](https://github.com/annatru-blov/ai-for-developers-project-387/issues/7)) ([f121c49](https://github.com/annatru-blov/ai-for-developers-project-387/commit/f121c49fec7f85f26969f7b3ee00aa814ca85a38))
+
+
+### Bug Fixes
+
+* **ci:** count line-comment agent runs in the PR run budget ([444c6a0](https://github.com/annatru-blov/ai-for-developers-project-387/commit/444c6a0cd9260bc75a6d5c54d4239a3f2400d967))
+* **ci:** count line-comment agent runs in the PR run budget ([504766b](https://github.com/annatru-blov/ai-for-developers-project-387/commit/504766bab8b4e617d3d2a4b246232c7ea9bc4174))
+* **ci:** keep the audit agent away from secret files and pipes ([df8f599](https://github.com/annatru-blov/ai-for-developers-project-387/commit/df8f599d0b7a4f562d83fd946321de12533ff62c))
+* **ci:** keep the PR number in the agent run title ([152c93f](https://github.com/annatru-blov/ai-for-developers-project-387/commit/152c93fe5ae78625fdb36ac4efd4f3f099d3dc52))
+* **ci:** keep the PR number in the agent run title ([12776bc](https://github.com/annatru-blov/ai-for-developers-project-387/commit/12776bc1956fb0f37d70ff54de4369cfaad3f94e))
+* **ci:** leave the audit agent only Read among file tools ([41cf95e](https://github.com/annatru-blov/ai-for-developers-project-387/commit/41cf95e3cb8f82f75e8f5f5bf173c3afe3798f54))
+* **ci:** let the audit agent create issues without # headings or backticks ([93720fd](https://github.com/annatru-blov/ai-for-developers-project-387/commit/93720fd393fdb50f3e8639e643496455cbebae12))
+* **ci:** let the audit agent create issues without # headings or backticks ([d78ff3f](https://github.com/annatru-blov/ai-for-developers-project-387/commit/d78ff3f4392d5830e503be3ba6276200baebb9e1))
+* **ci:** run the reviewer from the base branch, not from the PR ([1f59dde](https://github.com/annatru-blov/ai-for-developers-project-387/commit/1f59ddee42264db0aea481498c11205144f97403))
+* **ci:** set the audit report folder in a step so GitHub accepts audit.yml ([2af0d06](https://github.com/annatru-blov/ai-for-developers-project-387/commit/2af0d0683a48162d884f175c83e7c60b10e9e820))
+* declare ValidationError for listEventTypes in the contract ([#7](https://github.com/annatru-blov/ai-for-developers-project-387/issues/7)) ([d1e3ea4](https://github.com/annatru-blov/ai-for-developers-project-387/commit/d1e3ea4a7f6a0b7c8e80bf0fe46319f13d9fb875))
+* reject an invalid includeArchived with validation_error ([#9](https://github.com/annatru-blov/ai-for-developers-project-387/issues/9)) ([a34185f](https://github.com/annatru-blov/ai-for-developers-project-387/commit/a34185fd4e1b145463d0bd1d4c929dd61cfe6b09))
+* start a user-only skill only when the comment asks for it ([e5daf1a](https://github.com/annatru-blov/ai-for-developers-project-387/commit/e5daf1a02adb43552b49d091a112be1d45d042c0))
+* start a user-only skill only when the comment asks for it ([0f93e60](https://github.com/annatru-blov/ai-for-developers-project-387/commit/0f93e60ab7e4710ebe4a026cd5e4a71a01be4bda))
+
 ## 0.1.0 (2026-12-15)
 
 
