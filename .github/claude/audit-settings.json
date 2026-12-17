@@ -24,7 +24,12 @@
       "Bash(gh api:*)",
       "Bash(*$*)",
       "Bash(*--body-file*)",
-      "Bash(* -F *)"
+      "Bash(* -F *)",
+      "Read(//proc/**)",
+      "Read(//sys/**)",
+      "Read(~/.*)",
+      "Read(~/.*/**)",
+      "Bash(*`*)"
     ]
   }
 }
