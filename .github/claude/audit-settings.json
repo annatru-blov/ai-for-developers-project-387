@@ -2,8 +2,6 @@
   "permissions": {
     "allow": [
       "Read",
-      "Glob",
-      "Grep",
       "Bash(gh issue list:*)",
       "Bash(gh issue view:*)",
       "Bash(gh issue create:*)",
@@ -15,6 +13,8 @@
       "Edit",
       "Write",
       "NotebookEdit",
+      "Glob",
+      "Grep",
       "AskUserQuestion",
       "WebFetch",
       "WebSearch",
